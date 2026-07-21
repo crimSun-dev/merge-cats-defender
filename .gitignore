@@ -1,0 +1,27 @@
+# AI assistants and generated planning workflows
+.claude/
+.cursor/
+.planning/
+.codex/
+.gemini/
+openspec/
+
+# Dependencies and build output
+node_modules/
+dist/
+build/
+coverage/
+*.zip
+
+# Local environment and editor files
+.env
+.env.*
+!.env.example
+.vscode/
+.idea/
+*.log
+
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini
