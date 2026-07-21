@@ -136,11 +136,13 @@ PD.Display = (function () {
     // aspect band; outside it, safe-rect anchoring still protects controls.
     FILL_USABLE_ASPECT: { min: 1.20, max: 2.40 },
 
-    // Wire the controller to the running game. Applies the persisted mode and
-    // subscribes to viewport/orientation changes exactly once.
+    // Wire the controller to the running game and subscribe to viewport/
+    // orientation changes exactly once. The user-facing display-mode setting was
+    // removed; the game is fixed to Fit (whole view, letterboxed) so safeRect and
+    // the layout system still compute correctly for all viewports.
     attach: function (phaserGame) {
       game = phaserGame; GAME = phaserGame;
-      mode = PD.Save.displayMode();
+      mode = 'fit';
       applyMode();
       var self = this;
       if (game.scale && game.scale.on) {

@@ -2,14 +2,12 @@
  * Merge Cats Defender — Interface: shared Settings panel
  *
  * One reusable modal used from both the landing screen and the paused battle
- * overlay. It edits the same persisted `settings` object used elsewhere, adding
- * the validated display-scaling choice. Per the render-quality measurement
- * (findings 1.5) NO quality preset is shown — only audio, vibration, and the
- * Fit/Fill display mode.
+ * overlay. It edits the same persisted `settings` object used elsewhere — just
+ * the Music, Sound, and Vibration toggles (each saves immediately on change).
  *
- * The panel is anchored to PD.Display.safeRect() so it is never cropped in Fill
- * mode, and returns a handle with close(); the caller supplies onClose so the
- * battle pause flow can stay modal until explicit Resume.
+ * The panel is anchored to PD.Display.safeRect() so it is never cropped, and
+ * returns a handle with close(); the caller supplies onClose so the battle pause
+ * flow can stay modal until explicit Resume.
  * ========================================================================= */
 window.PD = window.PD || {};
 
@@ -20,7 +18,7 @@ PD.SettingsPanel = {
     var safe = PD.Display.safeRect();
     var cx = safe.x + safe.w / 2, cy = safe.y + safe.h / 2;
 
-    var PW = 620, PH = 470;
+    var PW = 620, PH = 348;
     var layer = scene.add.container(0, 0).setDepth(opts.depth || 140);
 
     // Full-view shade (covers the whole logical view, not just the safe rect, so
@@ -57,13 +55,6 @@ PD.SettingsPanel = {
     boolRow('Sound', 'sound', y0 + dy);
     boolRow('Vibration', 'vibrate', y0 + dy * 2, function (v) { if (v) PD.Audio.vibrate(30); });
 
-    // --- Display-scaling segmented control -----------------------------------
-    var dyRow = y0 + dy * 3 + 6;
-    layer.add(PD.UIKit.label(scene, rowX, dyRow, 'Display', 24, '#eaf3fb').setOrigin(0, 0.5));
-
-    var seg = PD.SettingsPanel._displaySegment(scene, cx, dyRow + 40, PW - 92);
-    layer.add(seg);
-
     // --- Close ----------------------------------------------------------------
     var close = function () {
       if (layer._closed) return;
@@ -99,51 +90,6 @@ PD.SettingsPanel = {
       draw(c._value);
       if (cb) cb(c._value);
     });
-    return c;
-  },
-
-  // Two-option segmented control for Fit Entire Game / Fill Screen. Highlights
-  // the active mode and applies the change through PD.Display (validated+saved).
-  _displaySegment: function (scene, cx, y, totalW) {
-    var c = scene.add.container(0, 0);
-    var bw = (totalW - 12) / 2, bh = 60;
-    var leftX = cx - totalW / 2 + bw / 2, rightX = cx + totalW / 2 - bw / 2;
-    var opts = [
-      { mode: 'fit', text: 'Fit Entire Game', x: leftX },
-      { mode: 'fill', text: 'Fill Screen', x: rightX }
-    ];
-    var gfx = scene.add.graphics();
-    c.add(gfx);
-    var labels = [];
-
-    function render() {
-      gfx.clear();
-      var active = PD.Display.mode();
-      for (var i = 0; i < opts.length; i++) {
-        var o = opts[i], on = o.mode === active;
-        gfx.fillStyle(on ? 0x6ab04c : 0x33465a, 1)
-          .fillRoundedRect(o.x - bw / 2, y - bh / 2, bw, bh, 12);
-        gfx.lineStyle(on ? 3 : 2, on ? 0xffe08a : 0x0c1620, on ? 0.95 : 0.8)
-          .strokeRoundedRect(o.x - bw / 2, y - bh / 2, bw, bh, 12);
-        labels[i].setColor(on ? '#20140a' : '#dfe8f0');
-      }
-    }
-
-    opts.forEach(function (o, i) {
-      var lbl = PD.UIKit.label(scene, o.x, y, o.text, 19, '#dfe8f0');
-      labels.push(lbl);
-      var zone = scene.add.zone(o.x, y, bw, bh).setInteractive({ useHandCursor: true });
-      zone.on('pointerup', function () {
-        if (PD.Display.mode() === o.mode) return;
-        PD.Display.setMode(o.mode);
-        PD.Audio.click();
-        render();
-      });
-      c.add(zone);
-    });
-    // Draw graphics under labels: add labels after graphics already added.
-    labels.forEach(function (l) { c.add(l); });
-    render();
     return c;
   }
 };

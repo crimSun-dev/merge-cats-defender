@@ -4,7 +4,9 @@
  * Travels rightward down its lane, hitting enemies as it goes. Behaviour is
  * driven by the firing unit's bullet definition:
  *   pierce > 1  -> passes through multiple enemies
- *   splash > 0  -> deals area damage to nearby enemies in the lane on impact
+ *   splash > 0  -> on impact, deals 60% area damage to nearby enemies in the
+ *                  impact lane AND the two immediately adjacent lanes (within
+ *                  the configured horizontal radius; no edge wrap)
  * ========================================================================= */
 window.PD = window.PD || {};
 
@@ -60,14 +62,25 @@ PD.Projectile = class PD_Projectile extends Phaser.GameObjects.Sprite {
   }
 
   _impact(enemy, enemies) {
+    // Snapshot the enemies present at impact BEFORE any takeDamage can kill an
+    // enemy and synchronously splice it out of the live array — walking the
+    // mutating array would skip the candidate after each removal. The snapshot
+    // considers each enemy present at impact exactly once; the _alive check
+    // below still prevents damaging one that died earlier in this same impact.
+    var candidates = this.splash > 0 ? enemies.slice() : null;
+
     enemy.takeDamage(this.damage, this.armorPierce);
     this._hits.push(enemy);
     PD.Audio.hit();
 
     if (this.splash > 0) {
-      for (var i = 0; i < enemies.length; i++) {
-        var o = enemies[i];
-        if (o === enemy || !o._alive || o.lane !== this.lane) continue;
+      for (var i = 0; i < candidates.length; i++) {
+        var o = candidates[i];
+        // Uniform secondary predicate: alive, not the direct target, within one
+        // lane of the impact (numeric difference — no wrap between opposite
+        // edges), and strictly inside the horizontal splash radius.
+        if (o === enemy || !o._alive) continue;
+        if (Math.abs(o.lane - enemy.lane) > 1) continue;
         if (Math.abs(o.x - enemy.x) < this.splash) o.takeDamage(this.damage * 0.6, this.armorPierce);
       }
       this.scene.spawnExplosion(this.x, this.y, 0.18);

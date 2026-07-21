@@ -14,11 +14,16 @@ window.PD = window.PD || {};
 
 PD.Unit = class PD_Unit extends Phaser.GameObjects.Sprite {
   constructor(scene, def, pos, layout) {
-    super(scene, pos.x, pos.y, def.idleAnim, 0);
+    // Render the sprite `seatDy` px above the box anchor so the cat sits ON the
+    // box instead of centered on it. The canonical `pos` (and its hit-rect) stay
+    // put; the muzzle uses `this.y`, so it shifts with the sprite automatically.
+    var seatDy = (layout && layout.seatDy) || 0;
+    super(scene, pos.x, pos.y - seatDy, def.idleAnim, 0);
     scene.add.existing(this);
 
     this.def = def;
     this.pos = pos;
+    this._seatDy = seatDy;
     this.lane = pos.lane;
     // `combat` is the TARGETING / range origin (kept at the wall edge for stable
     // lane balance); it is deliberately separate from where a shot is RENDERED,

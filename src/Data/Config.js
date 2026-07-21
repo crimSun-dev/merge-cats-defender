@@ -83,10 +83,20 @@ PD.BATTLE = {
   // sits on the bottom-left grey box (col 0, row 4), doubling as its anchor.
   DEFAULT: {
     laneY: [300, 415, 530, 645, 760],   // five lane row centres (source px)
-    towerColX: [268, 408, 590],         // three tower column centres (source px)
+    towerColX: [268, 408, 610],         // three tower column centres (source px)
+    // Per-column vertical offset (source px, negative = up) added to laneY. The
+    // two grey slot columns share the lane rows; the cardboard-box column (col 2)
+    // is a separate stack that sits higher and further right, so it is pushed out
+    // and raised rather than forced into the shared grid.
+    towerColDy: [0, 0, -45],
     frontlineX: 812,                    // frontline melee X, in front of wall
     slotW: 108, slotH: 108,             // tower hit-rect (source px)
     frontW: 132, frontH: 128,           // frontline hit-rect (source px)
+    // Deployed cats RENDER this many source-px above their box anchor so they sit
+    // ON the box rather than centered on it (the box/hit-region stays put). The
+    // ghost preview and muzzle use the same shift, so preview == placement and
+    // taps still land on the box.
+    seatDy: 30,
     wallX: 722,                         // wall face: enemies stop here if unblocked
     combatX: 726,                       // shooter target/range origin (wall edge)
     spawnX: 2060,                       // enemies appear just past the right crop
@@ -118,13 +128,16 @@ PD.buildLayout = function (bg, areaKey) {
   }
 
   var laneY = d.laneY.map(wy);
+  var colDy = d.towerColDy || [];
   var towers = [], frontline = [];
   for (var lane = 0; lane < PD.BATTLE.LANES; lane++) {
     for (var col = 0; col < d.towerColX.length; col++) {
       var cx = wx(d.towerColX[col]);
+      // Column may be raised/lowered off the shared lane row (source px).
+      var cy = wy(d.laneY[lane] + (colDy[col] || 0));
       towers.push({
         id: 't' + lane + '_' + col, type: 'tower', lane: lane, col: col,
-        x: cx, y: laneY[lane], occupant: null, rect: rect(cx, laneY[lane], d.slotW, d.slotH)
+        x: cx, y: cy, occupant: null, rect: rect(cx, cy, d.slotW, d.slotH)
       });
     }
     var fx = wx(d.frontlineX);
@@ -147,6 +160,8 @@ PD.buildLayout = function (bg, areaKey) {
     gauge: { x: wx(d.gauge.x), y: wy(d.gauge.y), w: d.gauge.w * sc, h: d.gauge.h * sc },
     // Discard drop zone registered to the trash bin painted into the area art.
     trash: { x: wx(d.trash.x), y: wy(d.trash.y), w: d.trash.w * sc, h: d.trash.h * sc },
+    // Render-only upward seat shift (screen px) so deployed cats sit on their box.
+    seatDy: d.seatDy * sc,
     scale: sc
   };
 };

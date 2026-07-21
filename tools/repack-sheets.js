@@ -1,15 +1,17 @@
 /* =========================================================================
  * Repack oversized horizontal-strip spritesheets into mobile-safe grids.
  *
- * The game originally stored each animation as ONE horizontal strip. Several
- * strips exceed the 4096px mobile texture budget (and the explosion strip is
- * 10240px, far past common mobile WebGL limits — the black-box death defect).
+ * The game originally stored each animation as ONE horizontal strip. Many strips
+ * exceed 2048px — the WebGL-1 guaranteed minimum MAX_TEXTURE_SIZE — so low/mid
+ * mobile GPUs fail the upload and render the animation as a black box (the
+ * explosion strip was the worst at 10240px, but 25 enemy/boss strips up to
+ * 4060px black-boxed on 2048-limit devices too).
  *
  * This tool repacks each oversized strip, in source frame order, into a compact
- * grid that keeps both dimensions within a ceiling:
- *   - explosion_fx -> 2048 ceiling, split into ordered multipart textures
- *     (a single texture can't hold 20x 512px frames within 2048).
- *   - oversized *_walk sheets -> 4096 ceiling, single compact grid each.
+ * grid that keeps both dimensions within the 2048 ceiling:
+ *   - explosion_fx -> split into ordered multipart textures (a single texture
+ *     can't hold 20x 512px frames within 2048).
+ *   - every other oversized sheet -> a single compact grid each.
  *
  * Frame order is preserved (row-major). Phaser derives columns from the image
  * width and the manifest frame size, so single-grid sheets need no manifest
@@ -29,8 +31,12 @@ const SHEETS_DIR = path.join(ROOT, 'src', 'ASSETS', 'sheets');
 const MANIFEST = path.join(ROOT, 'src', 'ASSETS', 'sheets.json');
 const BACKUP = path.join(__dirname, '_orig_backup');
 
-const SHIPPED_CEIL = 4096;      // budget every shipped sheet must meet
-const EXPLOSION_CEIL = 2048;    // stricter target for the repacked explosion
+// 2048 is the WebGL-1 guaranteed minimum MAX_TEXTURE_SIZE, so every shipped sheet
+// must fit within it or low/mid mobile GPUs (which report exactly 2048) fail the
+// upload and render the animation as a black box. The original 4096 budget left
+// 25 enemy/boss strips (up to 4060px) that black-boxed on those devices.
+const SHIPPED_CEIL = 2048;      // budget every shipped sheet must meet
+const EXPLOSION_CEIL = 2048;    // same target for the repacked explosion
 
 function readManifest() {
   return JSON.parse(fs.readFileSync(MANIFEST, 'utf8').replace(/^﻿/, ''));

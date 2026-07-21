@@ -2,9 +2,9 @@
  * Merge Cats Defender — entry point. Builds the Phaser.Game and registers scenes.
  * ========================================================================= */
 (function () {
-  // Apply the persisted display mode during startup (before scene presentation)
-  // so the player's choice takes effect immediately, not after a first frame.
-  var startMode = PD.Save.displayMode() === 'fill' ? Phaser.Scale.ENVELOP : Phaser.Scale.FIT;
+  // The display-mode setting was removed; the game is fixed to Fit (the whole
+  // view, letterboxed) — the known-good presentation on every device.
+  var startMode = Phaser.Scale.FIT;
 
   var config = {
     type: Phaser.AUTO,

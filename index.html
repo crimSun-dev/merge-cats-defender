@@ -12,8 +12,13 @@
       font-family: Georgia, serif;
       -webkit-tap-highlight-color: transparent;
     }
-    #game { width: 100vw; height: 100vh; display: flex; align-items: center; justify-content: center; }
-    #game canvas { image-rendering: auto; }
+    /* Let Phaser's ScaleManager (autoCenter: CENTER_BOTH) own canvas centering.
+       Do NOT also center with flexbox here — the two centering systems fight and
+       push the canvas off to one side (worse in Fill/ENVELOP, where the canvas is
+       larger than the viewport). A plain block box + overflow:hidden lets Phaser's
+       margin-based centering crop equally on all sides. */
+    #game { width: 100vw; height: 100vh; overflow: hidden; }
+    #game canvas { display: block; margin: 0 auto; image-rendering: auto; }
   </style>
 </head>
 <body>

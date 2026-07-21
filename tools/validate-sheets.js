@@ -3,8 +3,8 @@
  *
  * Verifies every spritesheet referenced by src/ASSETS/sheets.json against:
  *   - existence of each PNG (including multipart parts);
- *   - the 4096px shipped-asset budget on both axes;
- *   - the stricter 2048px target for repacked explosion parts;
+ *   - the 2048px shipped-asset budget on both axes (WebGL-1 minimum texture
+ *     size, so low/mid mobile GPUs never black-box an animation on upload);
  *   - manifest frame geometry/count: image dims are whole multiples of the
  *     declared frame size, the grid holds at least `n` frames, and multipart
  *     part dims match their declared cols/rows with counts summing to `n`.
@@ -22,7 +22,9 @@ const ROOT = path.resolve(__dirname, '..');
 const SHEETS_DIR = path.join(ROOT, 'src', 'ASSETS', 'sheets');
 const MANIFEST = path.join(ROOT, 'src', 'ASSETS', 'sheets.json');
 
-const SHIPPED_CEIL = 4096;
+// 2048 = WebGL-1 guaranteed minimum MAX_TEXTURE_SIZE. Every shipped sheet must
+// fit within it so low/mid mobile GPUs never black-box an animation on upload.
+const SHIPPED_CEIL = 2048;
 const EXPLOSION_CEIL = 2048;
 
 function pngSize(file) {

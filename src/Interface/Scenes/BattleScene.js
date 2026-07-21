@@ -307,7 +307,7 @@ PD.BattleScene = class extends Phaser.Scene {
         if (self.drag || !self.selectedUnitId) return;
         var def = PD.UNITS[self.selectedUnitId];
         var ok = self._typeMatches(def, pos) && pos.occupant === null;
-        self.ghost.setPosition(pos.x, pos.y).setVisible(true);
+        self.ghost.setPosition(pos.x, pos.y - (self.layout.seatDy || 0)).setVisible(true);
         self.ghost.setTint(ok ? (def.tint || 0x88ff88) : 0xff6666);
       });
       zone.on('pointerdown', function () {
@@ -409,7 +409,7 @@ PD.BattleScene = class extends Phaser.Scene {
 
   _restoreUnit(unit) {
     if (!unit._alive) return;
-    unit.x = unit.pos.x; unit.y = unit.pos.y;
+    unit.x = unit.pos.x; unit.y = unit.pos.y - (unit._seatDy || 0);
     unit.setAlpha(1).setDepth(30 + unit.lane);
   }
 
