@@ -31,31 +31,31 @@ PD.LandingScene = class extends Phaser.Scene {
     this._buildSettings();
   }
 
+  // A single settings entry replaces the old three-icon row: audio, vibration,
+  // and the new display-scaling choice all live in the shared settings panel.
+  // Anchored to the safe rectangle's top-right so a display cutout / Fill crop
+  // never hides it.
   _buildSettings() {
-    var s = PD.Save.load().settings;
-    var y = 60, x = PD.GAME.WIDTH - 60, gap = 66;
-    this._toggle(x, y, 'music', s.music ? 'ui_music' : 'ui_musicOff', function (on) {
-      return on ? 'ui_music' : 'ui_musicOff';
+    var self = this;
+    var btn = this.add.image(0, 0, 'ui_setting').setDepth(50).setInteractive({ useHandCursor: true });
+    if (btn.width > 64) btn.setScale(64 / btn.width);
+    btn.on('pointerup', function () { PD.Audio.click(); self._openSettings(); });
+    this._settingsBtn = btn;
+
+    // Keep the button inside the safe rect across resize/orientation/display
+    // changes; bindLayout removes the subscription on scene shutdown (no leaks).
+    PD.Display.bindLayout(this, function () {
+      var r = PD.Display.safeRect();
+      btn.setPosition(r.x + r.w - 46, r.y + 46);
     });
-    this._toggle(x - gap, y, 'sound', s.sound ? 'ui_sound' : 'ui_soundOff');
-    this._toggle(x - gap * 2, y, 'vibrate', s.vibrate ? 'ui_vibra' : 'ui_vibraOff');
   }
 
-  _toggle(x, y, key, tex) {
-    var s = PD.Save.load().settings;
-    var on = { music: 'ui_music', sound: 'ui_sound', vibrate: 'ui_vibra' };
-    var off = { music: 'ui_musicOff', sound: 'ui_soundOff', vibrate: 'ui_vibraOff' };
-    var img = this.add.image(x, y, s[key] ? on[key] : off[key]).setInteractive({ useHandCursor: true });
-    if (img.width > 60) img.setScale(60 / img.width);
+  _openSettings() {
+    if (this._settingsOpen) return;
+    this._settingsOpen = true;
     var self = this;
-    img.on('pointerup', function () {
-      s[key] = !s[key];
-      PD.Save.save();
-      img.setTexture(s[key] ? on[key] : off[key]);
-      if (img.width > 60) img.setScale(60 / img.width);
-      PD.Audio.click();
-      if (key === 'music') PD.Audio.setMusicEnabled(s.music);   // stop now / resume scene track
-      if (key === 'vibrate' && s[key]) PD.Audio.vibrate(30);
+    PD.SettingsPanel.open(this, {
+      onClose: function () { self._settingsOpen = false; }
     });
   }
 

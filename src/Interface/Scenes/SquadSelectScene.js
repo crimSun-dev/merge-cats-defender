@@ -41,13 +41,23 @@ PD.SquadSelectScene = class extends Phaser.Scene {
       this._card(order[k], x, y, cardW, cardH);
     }
 
-    PD.UIKit.pillButton(this, W / 2 - 140, H - 46, 200, 62, '‹ Back to Map', function () {
+    var backBtn = PD.UIKit.pillButton(this, W / 2 - 140, H - 46, 200, 62, '‹ Back to Map', function () {
       this.scene.start('LevelMap');
     }.bind(this), 0x3d7fb5);
 
     this.startBtn = PD.UIKit.pillButton(this, W / 2 + 140, H - 46, 220, 62, 'START ►', function () {
       this._start();
     }.bind(this), 0x6ab04c);
+
+    // Anchor the bottom action bar to the safe rectangle so Fill-mode vertical
+    // cropping / a bottom cutout never hides Back or Start.
+    var self = this;
+    PD.Display.bindLayout(this, function () {
+      var r = PD.Display.safeRect();
+      var cxr = r.x + r.w / 2, by = r.y + r.h - 46;
+      backBtn.setPosition(cxr - 140, by);
+      self.startBtn.setPosition(cxr + 140, by);
+    });
 
     this._refreshHint();
   }

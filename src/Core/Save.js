@@ -8,6 +8,12 @@ PD.Save = {
   KEY: 'pawdefense.save.v1',
   data: null,
 
+  // Supported display-scaling modes. `fit` is the compatibility default:
+  // pre-change saves (and any unknown stored value) normalize to it so older
+  // data always loads with the complete letterboxed game view.
+  DISPLAY_MODES: ['fit', 'fill'],
+  DISPLAY_DEFAULT: 'fit',
+
   _default: function () {
     return {
       coins: 300,
@@ -15,8 +21,17 @@ PD.Save = {
       unlocks: PD.STARTER_UNLOCKS.slice(),
       roster: PD.DEFAULT_ROSTER.slice(),
       cleared: [],          // level indexes cleared
-      settings: { music: true, sound: true, vibrate: true }
+      settings: { music: true, sound: true, vibrate: true, display: this.DISPLAY_DEFAULT }
     };
+  },
+
+  // Bring a loaded settings object up to the current schema without discarding
+  // unrelated fields. Only `display` needs validation today; audio/vibration are
+  // plain booleans defaulted by field-fill below.
+  _normalizeSettings: function (settings) {
+    var s = settings || {};
+    if (this.DISPLAY_MODES.indexOf(s.display) === -1) s.display = this.DISPLAY_DEFAULT;
+    return s;
   },
 
   load: function () {
@@ -27,10 +42,27 @@ PD.Save = {
     } catch (e) {
       this.data = this._default();
     }
-    // Fill any missing fields from defaults (forward-compat)
+    // Fill any missing top-level fields from defaults (forward-compat)
     var d = this._default();
     for (var k in d) if (!(k in this.data)) this.data[k] = d[k];
+    // Fill any missing settings sub-fields, then validate display mode.
+    this.data.settings = this.data.settings || {};
+    for (var sk in d.settings) if (!(sk in this.data.settings)) this.data.settings[sk] = d.settings[sk];
+    this._normalizeSettings(this.data.settings);
     return this.data;
+  },
+
+  // Persist a validated display-scaling mode. Unknown values fall back to the
+  // compatibility default; existing progress and other settings are untouched.
+  setDisplayMode: function (mode) {
+    var s = this.load().settings;
+    s.display = (this.DISPLAY_MODES.indexOf(mode) === -1) ? this.DISPLAY_DEFAULT : mode;
+    this.save();
+    return s.display;
+  },
+
+  displayMode: function () {
+    return this._normalizeSettings(this.load().settings).display;
   },
 
   save: function () {

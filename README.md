@@ -47,13 +47,20 @@ src/
 ├── lib/phaser.js            # Bundled engine (no npm import)
 ├── ASSETS/                  # Pre-sliced sprite frames + UI + areas + frames.json
 ├── Data/                    # Config, Units, Enemies, Waves  (pure data)
-├── Core/                    # Save (localStorage), Audio (WebAudio SFX)
-├── Rendering/               # Assets (loader + animation registration)
+├── Core/                    # Save (localStorage), Audio (WebAudio SFX), Display (scale/safe-rect)
+├── Rendering/               # Assets (loader + animation registration + texture-limit guard)
 ├── Interface/
 │   ├── UIKit.js             # Buttons, labels, helpers
+│   ├── SettingsPanel.js     # Shared settings modal (audio, vibration, display mode)
 │   ├── Entities/            # Unit, Enemy, Projectile classes
 │   └── Scenes/              # Boot, Preload, Landing, LevelMap, SquadSelect, Battle
-└── main.js                  # Phaser.Game bootstrap
+└── main.js                  # Phaser.Game bootstrap (applies persisted display mode)
+
+tools/                       # Zero-dependency asset toolchain (Node built-ins only)
+├── png.js                   # Minimal PNG codec (built-in zlib)
+├── repack-sheets.js         # Repack oversized strips into mobile-safe grids
+├── validate-sheets.js       # Texture-budget + frame-geometry validator
+└── test/                    # Unit tests (save migration, viewport, death-FX)
 ```
 
 ## Gameplay features
@@ -80,13 +87,62 @@ src/
 - **Juice** — muzzle flash, explosions, screen shake, hit flashes, floating bounty text,
   and mute-aware WebAudio blips (the asset pack ships no audio).
 
-## Assets
+## Display modes & mobile presentation
+
+The game renders a fixed **1280 × 720** logical view; display scaling is an explicit,
+persisted player choice (in **Settings**, reachable from the landing screen and the battle
+pause overlay), owned by `src/Core/Display.js` (`PD.Display`):
+
+- **Fit Entire Game** (`Phaser.Scale.FIT`, default) — the whole board stays visible and
+  centered; non-16:9 viewports get proportional letterbox bars. Compatibility default for
+  existing saves and any unknown stored value.
+- **Fill Screen** (`Phaser.Scale.ENVELOP`) — proportional cover with no distortion; only
+  decorative background is cropped. Critical HUD/menu controls are anchored to the computed
+  **safe rectangle** (`PD.Display.safeRect()`), which also respects device safe-area insets
+  (notches/rounded corners) via `viewport-fit=cover`.
+
+Both modes preserve source aspect ratio — the canvas is never stretched. Render
+resolution/quality is intentionally **not** exposed (no measurable benefit; see the change's
+`findings.md`). Viewport/orientation changes are debounced into a single layout update, and
+scene subscriptions auto-clean on shutdown, so nothing accumulates across scene restarts.
+
+**Portrait battles:** a lane-defense battle needs landscape. When a battle viewport becomes
+too narrow (aspect < 1.0), a full-viewport rotate-device guard appears, pauses the
+simulation while preserving all battle state, and still exposes Settings and Quit. Landscape
+return resumes automatically unless you had paused manually.
+
+## Assets & mobile texture budget
 
 Art is from the CraftPix *Cartoon Cat Defense* kit
 (`craftpix-net-397030-free-cartoon-cat-defense-game-asset-kit`). The long PNG frame
 sequences were sub-sampled and packed into per-animation spritesheets in `src/ASSETS/`
 with a `sheets.json` manifest (key → frame size + count) that the loader reads to build
 all animations, keeping the game to ~100 HTTP requests.
+
+**Texture budget:** every shipped spritesheet is kept within **4096 px** on each axis so it
+loads on common mobile WebGL renderers; the death **explosion** targets a stricter **2048 px**
+ceiling. Originally several sheets were single horizontal strips that blew past these limits
+(the 10240 × 512 explosion strip rendered as black boxes on mobile). They are repacked, in
+source frame order, into compact grids — the explosion into ordered **multipart** textures
+(`explosion_fx` + `explosion_fx_b`) concatenated back into the one `explosion_fx` animation.
+At preload the loader compares each texture against the live renderer's
+`MAX_TEXTURE_SIZE` and, if a part is unsupported, skips it and plays a small **transparent
+procedural burst** instead — death, rewards, audio, and wave progression never depend on the
+effect. Pooled effects fully reset (animation/frame/transform/alpha/tint/flip/depth and
+completion listener) before every reuse, so a reused object can't inherit a prior effect.
+
+### Asset toolchain (zero-dependency, Node built-ins only)
+
+```bash
+node tools/validate-sheets.js   # verify every sheet vs the 4096/2048 budgets + frame geometry
+node tools/repack-sheets.js     # (re)generate mobile-safe grids from oversized strips
+node tools/test/run.js          # unit tests: save migration, viewport math, death-FX pooling
+```
+
+`tools/png.js` is a minimal built-in-`zlib` PNG codec so the asset pipeline needs no npm
+package. Original oversized strips are preserved under `tools/_orig_backup/` (outside the
+load path) for comparison. Physical-device QA steps are tracked in the change's
+`qa-matrix.md`.
 
 ## Controls
 

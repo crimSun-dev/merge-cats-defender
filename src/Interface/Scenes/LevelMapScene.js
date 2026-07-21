@@ -29,9 +29,19 @@ PD.LevelMapScene = class extends Phaser.Scene {
       if (i > 0) this._link(marginX + span * ((i - 1) / (n - 1)), 400 + Math.sin((i - 1) * 1.1) * 90, x, y);
     }
 
-    PD.UIKit.pillButton(this, 90, H - 44, 150, 56, '‹ Menu', function () {
+    var menuBtn = PD.UIKit.pillButton(this, 90, H - 44, 150, 56, '‹ Menu', function () {
       this.scene.start('Landing');
     }.bind(this), 0x3d7fb5);
+
+    // Keep the corner-anchored Menu button and currency header inside the safe
+    // rectangle across display-mode / orientation changes.
+    var self = this;
+    PD.Display.bindLayout(this, function () {
+      var r = PD.Display.safeRect();
+      menuBtn.setPosition(r.x + 90, r.y + r.h - 44);
+      if (self._coinBadge) self._coinBadge.setPosition(r.x + r.w - 170, r.y + 42);
+      if (self._gemBadge) self._gemBadge.setPosition(r.x + r.w - 170, r.y + 96);
+    });
   }
 
   _link(x1, y1, x2, y2) {
@@ -65,8 +75,9 @@ PD.LevelMapScene = class extends Phaser.Scene {
 
   _currencyHeader() {
     var d = PD.Save.load();
-    // Same readable badge treatment as the Battle HUD.
-    PD.UIKit.currencyBadge(this, PD.GAME.WIDTH - 170, 42, 'ui_coinbar', 'ui_coin', d.coins, 50);
-    PD.UIKit.currencyBadge(this, PD.GAME.WIDTH - 170, 96, 'ui_gembar', 'ui_gem', d.gems, 50);
+    // Same readable badge treatment as the Battle HUD. Kept as refs so the
+    // safe-rect layout binding can re-anchor them (see create()).
+    this._coinBadge = PD.UIKit.currencyBadge(this, PD.GAME.WIDTH - 170, 42, 'ui_coinbar', 'ui_coin', d.coins, 50);
+    this._gemBadge = PD.UIKit.currencyBadge(this, PD.GAME.WIDTH - 170, 96, 'ui_gembar', 'ui_gem', d.gems, 50);
   }
 };

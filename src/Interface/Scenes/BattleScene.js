@@ -75,6 +75,70 @@ PD.BattleScene = class extends Phaser.Scene {
     this.time.delayedCall(900, function () { self._startNextWave(); });
 
     this.input.keyboard.on('keydown-ESC', function () { self._togglePause(); });
+
+    // Narrow/portrait viewport guard: too-tall viewports can't preserve usable
+    // lane interactions, so we pause + preserve state and show a rotate prompt.
+    this._guarded = false;
+    PD.Display.bindLayout(this, function () { self._checkOrientation(); });
+  }
+
+  /* ---- Orientation guard --------------------------------------------- */
+  // When the battle viewport becomes too narrow (portrait), pause simulation
+  // without destroying state and show a full-viewport rotate prompt that still
+  // exposes settings and exit. Landscape return resumes unless the player had
+  // explicitly paused or the battle already ended.
+  _checkOrientation() {
+    if (this.ended) return;
+    var portrait = PD.Display.isPortrait();
+    if (portrait && !this._guarded) this._engageGuard();
+    else if (!portrait && this._guarded) this._releaseGuard();
+    else if (portrait && this._guarded) this._layoutGuard();   // reposition on resize
+  }
+
+  _engageGuard() {
+    this._guarded = true;
+    // Remember whether the sim was running so we only auto-resume what we paused.
+    this._guardResumes = !this.paused;
+    this.time.paused = true;
+    this.anims.pauseAll();
+    this._buildGuardLayer();
+  }
+
+  _releaseGuard() {
+    this._guarded = false;
+    if (this.guardLayer) { this.guardLayer.destroy(); this.guardLayer = null; }
+    // Only resume if the player did not explicitly pause and settings aren't open.
+    if (this._guardResumes && !this.paused && !this._settingsOpen && !this.ended) {
+      this.time.paused = false;
+      this.anims.resumeAll();
+    }
+  }
+
+  _buildGuardLayer() {
+    var self = this;
+    this.guardLayer = this.add.container(0, 0).setDepth(160);
+    // Oversized opaque cover so no battlefield shows through at any crop.
+    var cover = this.add.rectangle(PD.GAME.WIDTH / 2, PD.GAME.HEIGHT / 2,
+      PD.GAME.WIDTH * 3, PD.GAME.HEIGHT * 3, 0x0e1a26, 1).setInteractive();
+    this.guardLayer.add(cover);
+    this.guardTitle = PD.UIKit.label(this, 0, 0, '↻  Rotate your device', 36, '#ffd479');
+    this.guardMsg = PD.UIKit.label(this, 0, 0, 'This battle needs landscape.\nYour progress is paused and safe.', 22, '#eaf3fb');
+    this.guardSettings = PD.UIKit.pillButton(this, 0, 0, 220, 58, 'Settings', function () { self._openBattleSettings(); }, 0x3d7fb5);
+    this.guardQuit = PD.UIKit.pillButton(this, 0, 0, 220, 58, 'Quit to Map', function () {
+      self.time.paused = false; self.anims.resumeAll(); self.scene.start('LevelMap');
+    }, 0xc0603c);
+    this.guardLayer.add([this.guardTitle, this.guardMsg, this.guardSettings, this.guardQuit]);
+    this._layoutGuard();
+  }
+
+  _layoutGuard() {
+    if (!this.guardLayer) return;
+    var r = PD.Display.safeRect();
+    var cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+    this.guardTitle.setPosition(cx, cy - 96);
+    this.guardMsg.setPosition(cx, cy - 24);
+    this.guardSettings.setPosition(cx, cy + 60);
+    this.guardQuit.setPosition(cx, cy + 130);
   }
 
   /* ---- Drag-to-trash disposal (registered to the painted map bin) ----- */
@@ -122,7 +186,7 @@ PD.BattleScene = class extends Phaser.Scene {
 
   /* ---- HUD ----------------------------------------------------------- */
   _buildHUD() {
-    var W = PD.GAME.WIDTH, self = this;
+    var self = this;
 
     this.coinBadge = PD.UIKit.currencyBadge(this, 96, 38, 'ui_coinbar', 'ui_coin', this.coins, 52).setDepth(71);
 
@@ -130,13 +194,31 @@ PD.BattleScene = class extends Phaser.Scene {
     // top-center horizontal base-health bar is drawn here.
 
     // Wave progress
-    this.waveBarBg = this.add.image(W - 250, 40, 'ui_wavebar').setOrigin(0, 0.5).setDepth(70);
+    this.waveBarBg = this.add.image(0, 40, 'ui_wavebar').setOrigin(0, 0.5).setDepth(70);
     if (this.waveBarBg.height > 52) this.waveBarBg.setScale(52 / this.waveBarBg.height);
     this.waveFill = this.add.graphics().setDepth(69);
-    this.waveText = PD.UIKit.label(this, W - 250 + this.waveBarBg.displayWidth / 2, 40, 'Wave 0/' + this.level.waves.length, 18, '#ffffff').setDepth(72);
+    this.waveText = PD.UIKit.label(this, 0, 40, 'Wave 0/' + this.level.waves.length, 18, '#ffffff').setDepth(72);
 
     // Pause button
-    PD.UIKit.pillButton(this, W - 52, 92, 96, 46, 'II', function () { self._togglePause(); }, 0x3d7fb5).setDepth(72);
+    this.pauseBtn = PD.UIKit.pillButton(this, 0, 92, 96, 46, 'II', function () { self._togglePause(); }, 0x3d7fb5).setDepth(72);
+
+    // Anchor the edge HUD (coins top-left, wave + pause top-right) to the safe
+    // rectangle so Fill-mode cropping and device cutouts never hide them, and
+    // re-anchor on every viewport/display change.
+    PD.Display.bindLayout(this, function () { self._layoutHUD(); });
+  }
+
+  // Position edge-anchored HUD against the current safe rectangle. Gameplay-space
+  // elements (gauge, dock, placement) stay registered to the battlefield art and
+  // are handled separately by _relayoutField.
+  _layoutHUD() {
+    var r = PD.Display.safeRect();
+    this.coinBadge.setPosition(r.x + 96, r.y + 38);
+    this.pauseBtn.setPosition(r.x + r.w - 52, r.y + 92);
+    var wbX = r.x + r.w - 250;
+    this.waveBarBg.setPosition(wbX, r.y + 40);
+    this.waveText.setPosition(wbX + this.waveBarBg.displayWidth / 2, r.y + 40);
+    this._updateWaveBar();
   }
 
   _updateWaveBar() {
@@ -403,26 +485,79 @@ PD.BattleScene = class extends Phaser.Scene {
 
   _getFx() {
     for (var i = 0; i < this.fxPool.length; i++) if (!this.fxPool[i].active) return this.fxPool[i];
-    var s = this.add.sprite(0, 0, 'explosion_fx', 0).setActive(false).setVisible(false).setDepth(50);
+    // Initialize with any loaded fx texture; play() replaces it before display.
+    var initTex = this.textures.exists('shoot_fx') ? 'shoot_fx'
+      : (this.textures.exists('explosion_fx') ? 'explosion_fx' : '__DEFAULT');
+    var s = this.add.sprite(0, 0, initTex, 0).setActive(false).setVisible(false).setDepth(50);
     this.fxPool.push(s);
     return s;
   }
 
-  spawnExplosion(x, y, scale) {
-    // Explosion frames were downscaled 1305->512px so the packed sheet stays
-    // under the WebGL max texture size; compensate so on-screen size matches.
-    var EXPLOSION_COMP = 1305 / 512;
+  // Play a pooled sprite animation with a COMPLETE reset so a reused object can
+  // never inherit the previous effect's animation, frame, transform, alpha,
+  // tint, flip, depth, or completion callback. Attaches exactly one cleanup.
+  _playFx(anim, x, y, scale, depth) {
     var s = this._getFx();
-    s.setPosition(x, y).setScale(scale * EXPLOSION_COMP).setActive(true).setVisible(true).setDepth(50);
-    s.play('explosion_fx');
-    s.once('animationcomplete', function () { s.setActive(false).setVisible(false); });
+    s.anims.stop();                       // stop any in-flight animation
+    s.removeAllListeners('animationcomplete');   // drop stale completion handlers
+    s.setPosition(x, y).setScale(scale).setAngle(0);
+    s.setFlipX(false).setFlipY(false);
+    s.clearTint();
+    s.setAlpha(1).setActive(true).setVisible(true).setDepth(depth);
+    s.play(anim);                         // resets to frame 0 of the target anim
+    s.once('animationcomplete', function () {
+      s.setActive(false).setVisible(false);
+    });
+    return s;
+  }
+
+  _explosionAvailable() {
+    return !PD.Assets.isSkipped('explosion_fx') && this.anims.exists('explosion_fx');
+  }
+
+  spawnExplosion(x, y, scale) {
+    // Explosion frames are 512px (downscaled from 1305 source); compensate so the
+    // apparent world-space size matches the original art after the mobile-safe
+    // multipart repack.
+    var EXPLOSION_COMP = 1305 / 512;
+    if (this._explosionAvailable()) {
+      this._playFx('explosion_fx', x, y, scale * EXPLOSION_COMP, 50);
+    } else {
+      // Deterministic transparent fallback: never a black box, never blocking.
+      this._proceduralBurst(x, y, scale * EXPLOSION_COMP);
+    }
   }
 
   spawnShootFx(x, y) {
-    var s = this._getFx();
-    s.setPosition(x, y).setScale(0.28).setActive(true).setVisible(true).setDepth(52);
-    s.play('shoot_fx');
-    s.once('animationcomplete', function () { s.setActive(false).setVisible(false); });
+    if (PD.Assets.isSkipped('shoot_fx') || !this.anims.exists('shoot_fx')) return;
+    this._playFx('shoot_fx', x, y, 0.28, 52);
+  }
+
+  // Small transparent procedural burst used when the explosion texture cannot be
+  // submitted to the renderer. Drawn from primitives (no texture), so it has no
+  // opaque rectangle; if even this cannot be produced the effect is omitted and
+  // gameplay is unaffected.
+  _proceduralBurst(x, y, scale) {
+    try {
+      var self = this;
+      var R = 60 * scale;
+      var ring = this.add.circle(x, y, Math.max(6, R * 0.4), 0xffce7a, 0.55).setDepth(50);
+      ring.setStrokeStyle(Math.max(2, 3 * scale), 0xffa94d, 0.9);
+      this.tweens.add({
+        targets: ring, scale: { from: 0.4, to: 1.6 }, alpha: { from: 0.7, to: 0 },
+        duration: 340, ease: 'Cubic.out', onComplete: function () { ring.destroy(); }
+      });
+      // A couple of quick spark dots for a little life; all fully transparent bg.
+      for (var i = 0; i < 4; i++) {
+        var a = (Math.PI * 2 * i) / 4 + Math.random();
+        var d = this.add.circle(x, y, Math.max(2, 4 * scale), 0xfff0c2, 0.9).setDepth(51);
+        this.tweens.add({
+          targets: d, x: x + Math.cos(a) * R, y: y + Math.sin(a) * R,
+          alpha: 0, duration: 300, ease: 'Quad.out',
+          onComplete: (function (dot) { return function () { dot.destroy(); }; })(d)
+        });
+      }
+    } catch (e) { /* omit visual effect only; gameplay continues */ }
   }
 
   /* ---- Wave runner --------------------------------------------------- */
@@ -502,9 +637,28 @@ PD.BattleScene = class extends Phaser.Scene {
     var pop = this.add.image(W / 2, H / 2, 'ui_paused');
     if (pop.width > 620) pop.setScale(620 / pop.width);
     this.pauseLayer.add(pop);
-    this.pauseLayer.add(PD.UIKit.label(this, W / 2, H / 2 - 90, 'PAUSED', 44, '#ffd479'));
-    this.pauseLayer.add(PD.UIKit.pillButton(this, W / 2, H / 2 + 4, 240, 62, 'Resume', function () { self._togglePause(); }, 0x6ab04c));
-    this.pauseLayer.add(PD.UIKit.pillButton(this, W / 2, H / 2 + 84, 240, 62, 'Quit to Map', function () { self.time.paused = false; self.anims.resumeAll(); self.scene.start('LevelMap'); }, 0xc0603c));
+    this.pauseLayer.add(PD.UIKit.label(this, W / 2, H / 2 - 108, 'PAUSED', 44, '#ffd479'));
+    this.pauseLayer.add(PD.UIKit.pillButton(this, W / 2, H / 2 - 34, 240, 62, 'Resume', function () { self._togglePause(); }, 0x6ab04c));
+    this.pauseLayer.add(PD.UIKit.pillButton(this, W / 2, H / 2 + 42, 240, 62, 'Settings', function () { self._openBattleSettings(); }, 0x3d7fb5));
+    this.pauseLayer.add(PD.UIKit.pillButton(this, W / 2, H / 2 + 118, 240, 62, 'Quit to Map', function () { self.time.paused = false; self.anims.resumeAll(); self.scene.start('LevelMap'); }, 0xc0603c));
+  }
+
+  // Modal settings from the pause overlay: simulation stays paused (time and
+  // anims remain paused) while settings are open, and closing returns to the
+  // pause overlay. Only an explicit Resume restarts the battle.
+  _openBattleSettings() {
+    if (this._settingsOpen) return;
+    this._settingsOpen = true;
+    var self = this;
+    // Hide the pause buttons underneath so taps only reach the settings panel.
+    if (this.pauseLayer) this.pauseLayer.setVisible(false);
+    PD.SettingsPanel.open(this, {
+      depth: 150,
+      onClose: function () {
+        self._settingsOpen = false;
+        if (self.pauseLayer) self.pauseLayer.setVisible(true);
+      }
+    });
   }
 
   /* ---- Win / lose ---------------------------------------------------- */
@@ -574,7 +728,7 @@ PD.BattleScene = class extends Phaser.Scene {
 
   /* ---- Main loop ----------------------------------------------------- */
   update(time, delta) {
-    if (this.paused || this.ended) return;
+    if (this.paused || this.ended || this._guarded) return;
 
     var i;
     for (i = 0; i < this.units.length; i++) this.units[i].step(delta);
